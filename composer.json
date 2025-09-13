@@ -1,0 +1,37 @@
+{
+    "name": "swag-industries/grpc",
+    "type": "library",
+    "require": {
+        "php": ">= 8.4",
+        "amphp/http-server": "^3.3",
+        "google/protobuf": "^3.25",
+        "amphp/http-client": "^5.2"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^12.0",
+        "friendsofphp/php-cs-fixer": "^3.87"
+    },
+    "scripts": {
+        "tests": "phpunit tests/",
+        "cs": "php-cs-fixer"
+    },
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "Grpc\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "SwagIndustries\\Grpc\\Tests\\": "tests/",
+            "Helloworld\\": "tests/protobuf/Helloworld/",
+            "GPBMetadata\\": "tests/protobuf/GPBMetadata/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Maxime Veber",
+            "email": "nek.dev@gmail.com"
+        }
+    ]
+}
