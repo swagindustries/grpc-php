@@ -1,6 +1,7 @@
 {
     "name": "swag-industries/grpc",
     "type": "library",
+    "description": "PHP Implementation of GRPC",
     "require": {
         "php": ">= 8.4",
         "amphp/http-server": "^3.3",
