@@ -16,8 +16,5 @@ function cs(bool $fix = false): int
         $command = 'fix';
     }
 
-    return exit_code(
-        'composer run cs '.$command,
-        context: context()->withEnvironment(['PHP_CS_FIXER_IGNORE_ENV' => 1])
-    );
+    return exit_code('composer run cs '.$command);
 }
