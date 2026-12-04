@@ -4,8 +4,52 @@ declare(strict_types=1);
 
 namespace SwagIndustries\Grpc\Tests\Integration;
 
+use Amp\Future;
+use Amp\TimeoutCancellation;
+
+use function Amp\async;
+use function Amp\delay;
+
 class BidiStreamingCallTest extends IntegrationTestCase
 {
+    /**
+     * Google's BidiStreamingCall::read() blocks the whole PHP process until a message
+     * arrives, so a single process cannot read and write at the same time. Here, read()
+     * only suspends its own coroutine: one coroutine writes while another one reads.
+     */
+    public function testReadingAndWritingRunInConcurrentCoroutines(): void
+    {
+        $call = $this->insecureClient()->SayHelloBidiStream();
+        $events = [];
+
+        $writer = async(function () use ($call, &$events) {
+            foreach (['Alice', 'Bob', 'Carol'] as $name) {
+                $events[] = "sent {$name}";
+                $call->write(self::request($name));
+                delay(0.1);
+            }
+            $call->writesDone();
+        });
+
+        $reader = async(function () use ($call, &$events) {
+            foreach ($call->read() as $reply) {
+                $events[] = "received {$reply->getMessage()}";
+            }
+        });
+
+        Future\await([$writer, $reader], new TimeoutCancellation(self::TIMEOUT));
+
+        // Each reply is received before the next message is sent: both coroutines were interleaved.
+        $this->assertSame([
+            'sent Alice',
+            'received Hello Alice',
+            'sent Bob',
+            'received Hello Bob',
+            'sent Carol',
+            'received Hello Carol',
+        ], $events);
+    }
+
     public function testRepliesArriveWhileTheClientIsStillWriting(): void
     {
         $call = $this->insecureClient()->SayHelloBidiStream();
