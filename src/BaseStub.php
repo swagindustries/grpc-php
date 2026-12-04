@@ -15,6 +15,8 @@ use Amp\Http\Client\StreamedContent;
 use Amp\Pipeline\Queue;
 use Amp\Socket\ConnectContext;
 use Google\Protobuf\Internal\Message;
+use Grpc\Exception\WrongConfigurationException;
+use Grpc\Protocol\RequestFactory;
 use Grpc\Security\ChannelCredentials;
 
 use function Amp\async;
@@ -27,13 +29,19 @@ class BaseStub
 
     /**
      * @param string $hostname Example: "localhost:50052"
-     * @param array  $opts     Supported options are: "httpClient"
+     * @param array  $opts     Supported options are: "credentials" (required, a ChannelCredentials) and "httpClient"
      */
     public function __construct(string $hostname, array $opts = [] /* , \Grpc\Channel $channel = null */)
     {
         $this->hostname = $hostname;
+
+        if (!($opts['credentials'] ?? null) instanceof ChannelCredentials) {
+            throw new WrongConfigurationException(\sprintf('The "credentials" option is required and must be an instance of %s, for example ChannelCredentials::createInsecure().', ChannelCredentials::class));
+        }
+        $this->credentials = $opts['credentials'];
+
         if (!empty($opts['httpClient'])) {
-            if (!($opts['httpClient'] instanceof DelegateHttpClient)) {
+            if (!$opts['httpClient'] instanceof DelegateHttpClient) {
                 throw new \InvalidArgumentException('parameter use must be instanceof Grpc/Client');
             }
 
@@ -49,14 +57,11 @@ class BaseStub
                     })
                 );
 
-            if (isset($opts['credentials'])) {
-                $this->credentials = $opts['credentials'];
-                if ($this->credentials->isSecured) {
-                    $connectionContext = (new ConnectContext())->withTlsContext($this->credentials->buildClientTlsContext());
-                    $builder = $builder->usingPool(
-                        new UnlimitedConnectionPool(new DefaultConnectionFactory(null, $connectionContext))
-                    );
-                }
+            if ($this->credentials->isSecured) {
+                $connectionContext = (new ConnectContext())->withTlsContext($this->credentials->buildClientTlsContext());
+                $builder = $builder->usingPool(
+                    new UnlimitedConnectionPool(new DefaultConnectionFactory(null, $connectionContext))
+                );
             }
 
             $this->httpClient = $builder->build();
@@ -72,20 +77,7 @@ class BaseStub
     ): UnaryCall {
         $payload = $argument->serializeToString();
         $payload = pack('CN', 0, strlen($payload)).$payload;
-        $request = new Request(
-            $this->url($path),
-            'POST',
-            $payload
-        );
-        $request->setProtocolVersions(['2']);
-
-        if (isset($options['headers'])) {
-            $request->setHeaders($options['headers']);
-        }
-        $request->addHeader('Content-Type', 'application/grpc+proto');
-        $request->addHeader('TE', 'trailers');
-        //        $request->setInactivityTimeout(500);
-        //        $request->setTransferTimeout(500);
+        $request = RequestFactory::create($this->url($path), $payload, $metadata, $options);
 
         [$className, $deserializeFunc] = $deserialize;
 
@@ -116,15 +108,17 @@ class BaseStub
         //        $response = $this->httpClient->request($request);
 
         //        return new BidiStreamingCall($queue, $response->getBody());
-        return new BidiStreamingCall($reply, $this->httpClient, $this->url($path));
+        return new BidiStreamingCall($reply, $this->httpClient, $this->url($path), $metadata, $options);
     }
 
     protected function _serverStreamRequest(
         $path,
         Message $argument,
         $reply,
+        array $metadata = [],
+        array $options = [],
     ): ServerStreamingCall {
-        return new ServerStreamingCall($this->httpClient, $this->url($path), $argument, $reply);
+        return new ServerStreamingCall($this->httpClient, $this->url($path), $argument, $reply, $metadata, $options);
     }
 
     protected function _clientStreamRequest(string $path, array $reply, $metadata, $options): ClientStreamingCall
@@ -132,7 +126,9 @@ class BaseStub
         return new ClientStreamingCall(
             $this->httpClient,
             $this->url($path),
-            $reply
+            $reply,
+            $metadata,
+            $options,
         );
     }
 

@@ -6,11 +6,11 @@ namespace Grpc;
 
 use Amp\ByteStream\ReadableIterableStream;
 use Amp\Http\Client\HttpClient;
-use Amp\Http\Client\Request;
 use Amp\Http\Client\Response;
 use Amp\Http\Client\StreamedContent;
 use Amp\Pipeline\Queue;
 use Grpc\Protocol\GrpcStreamReader;
+use Grpc\Protocol\RequestFactory;
 
 class BidiStreamingCall extends AbstractCall
 {
@@ -21,20 +21,17 @@ class BidiStreamingCall extends AbstractCall
         private array $reply,
         HttpClient $httpClient,
         private string $path,
+        array $metadata = [],
+        array $options = [],
     ) {
         parent::__construct($httpClient);
         $this->writeStream = new Queue();
-        $this->request = new Request(
+        $this->request = RequestFactory::create(
             $this->path,
-            'POST',
-            StreamedContent::fromStream(new ReadableIterableStream($this->writeStream->iterate()))
+            StreamedContent::fromStream(new ReadableIterableStream($this->writeStream->iterate())),
+            $metadata,
+            $options,
         );
-        $this->request->setProtocolVersions(['2']);
-        if (isset($options['headers'])) {
-            $this->request->setHeaders($options['headers']);
-        }
-        $this->request->addHeader('Content-Type', 'application/grpc+proto');
-        $this->request->addHeader('TE', 'trailers');
     }
 
     public function read(): \Generator
@@ -49,7 +46,9 @@ class BidiStreamingCall extends AbstractCall
 
     public function writesDone()
     {
-        $this->writeStream->complete();
+        if (!$this->writeStream->isComplete()) {
+            $this->writeStream->complete();
+        }
     }
 
     public function write(\Google\Protobuf\Internal\Message $data)
@@ -63,7 +62,7 @@ class BidiStreamingCall extends AbstractCall
 
     public function end()
     {
-        $this->writeStream->complete();
+        $this->writesDone();
         parent::end();
     }
 }

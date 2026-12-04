@@ -15,7 +15,11 @@ class UnaryCall
     {
     }
 
-    // Google GRPC PHP Library API
+    /**
+     * Google GRPC PHP Library API.
+     *
+     * @return array{0: \Google\Protobuf\Internal\Message|null, 1: Status} the reply (null when the server sent none, as on errors) and the gRPC status
+     */
     public function wait()
     {
         /** @var Response $result */
@@ -23,13 +27,7 @@ class UnaryCall
 
         $message = $this->computeResponse($result);
 
-        if (200 === $result->getStatus()) {
-            $status = Status::ok();
-        } else {
-            $status = Status::status($result->getStatus(), $result->getReason());
-        }
-
-        return [$message, $status];
+        return [$message, Status::fromResponse($result)];
     }
 
     public function getFuture(): Future
@@ -45,7 +43,13 @@ class UnaryCall
 
     private function computeResponse(Response $result)
     {
-        $data = substr($result->getBody()->buffer(), 5);
+        $body = $result->getBody()->buffer();
+        if (strlen($body) < 5) {
+            // No gRPC message, the server answered with an error status
+            return null;
+        }
+
+        $data = substr($body, 5);
         $className = $this->className;
         $message = new $className();
         $message->mergeFromString($data);

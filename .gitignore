@@ -3,3 +3,4 @@ vendor
 .castor.stub.php
 .php-cs-fixer.cache
 composer.json
+var/

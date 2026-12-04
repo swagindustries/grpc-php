@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit bootstrap="./tests/bootstrap.php">
     <testsuites>
-        <testsuite name="Grpc Test Suite">
+        <testsuite name="unit">
             <directory>./tests</directory>
+            <exclude>./tests/Integration</exclude>
+        </testsuite>
+        <!-- Runs against the Go server of tests/grpc-server: requires Go -->
+        <testsuite name="integration">
+            <directory>./tests/Integration</directory>
         </testsuite>
     </testsuites>
 </phpunit>

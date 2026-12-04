@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Grpc;
 
 use Amp\Http\Client\HttpClient;
-use Amp\Http\Client\Request;
 use Amp\Http\Client\Response;
 use Grpc\Protocol\GrpcStreamReader;
+use Grpc\Protocol\RequestFactory;
 
 class ServerStreamingCall extends AbstractCall
 {
@@ -17,19 +17,11 @@ class ServerStreamingCall extends AbstractCall
         private \Google\Protobuf\Internal\Message $argument,
         /** @var array{0: class-string, 1: 'decode'} */
         private array $reply,
+        array $metadata = [],
+        array $options = [],
     ) {
         parent::__construct($httpClient);
-        $this->request = new Request(
-            $this->path,
-            'POST',
-            $this->pack($this->argument)
-        );
-        $this->request->setProtocolVersions(['2']);
-        if (isset($options['headers'])) {
-            $this->request->setHeaders($options['headers']);
-        }
-        $this->request->addHeader('Content-Type', 'application/grpc+proto');
-        $this->request->addHeader('TE', 'trailers');
+        $this->request = RequestFactory::create($this->path, $this->pack($this->argument), $metadata, $options);
     }
 
     public function read(): \Generator

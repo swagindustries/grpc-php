@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Grpc;
 
+use Amp\Http\Client\Response;
+
 // If grpc extension is not loaded, define the constant STATUS_OK and STATUS_UNIMPLEMENTED
 if (!defined('Grpc\STATUS_OK')) {
     define('Grpc\STATUS_OK', 0);
@@ -29,5 +31,33 @@ class Status
     public static function unimplemented(): Status
     {
         return Status::status(\Grpc\STATUS_UNIMPLEMENTED, 'UNIMPLEMENTED');
+    }
+
+    /**
+     * Reads the gRPC status of a response whose body has been fully read.
+     *
+     * The status is in the trailers, or in the headers when the server answered
+     * without any message ("trailers-only" response). Without it, the HTTP status
+     * is mapped as the gRPC specification says (doc/http-grpc-status-mapping.md).
+     */
+    public static function fromResponse(Response $response): Status
+    {
+        foreach ([$response->getTrailers()->await(), $response] as $headers) {
+            $code = $headers->getHeader('grpc-status');
+            if (null !== $code) {
+                return new self((int) $code, rawurldecode($headers->getHeader('grpc-message') ?? ''));
+            }
+        }
+
+        $code = match ($response->getStatus()) {
+            400 => 13, // INTERNAL
+            401 => 16, // UNAUTHENTICATED
+            403 => 7, // PERMISSION_DENIED
+            404 => \Grpc\STATUS_UNIMPLEMENTED,
+            429, 502, 503, 504 => 14, // UNAVAILABLE
+            default => 2, // UNKNOWN
+        };
+
+        return new self($code, \sprintf('No gRPC status received (HTTP %d %s)', $response->getStatus(), $response->getReason()));
     }
 }

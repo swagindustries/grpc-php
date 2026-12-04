@@ -35,6 +35,16 @@ protoc --proto_path=tests/resources/protos \
 Enjoy using the client you just generated.
 ([usage is somehow documented on official documentation](https://grpc.io/docs/languages/php/quickstart/))
 
+## Running the tests
+
+```bash
+vendor/bin/phpunit --testsuite unit         # no dependency
+vendor/bin/phpunit --testsuite integration  # requires Go >= 1.26
+```
+
+The integration tests build and start the gRPC server of `tests/grpc-server` (written in Go), then call it
+with this library over plaintext HTTP/2 and over TLS. They are skipped when Go is not installed.
+
 ## Note about ALTS
 
 Google has developed its own security transport layer aside of SSL/TLS. GRPC supports ALTS. Which is the name

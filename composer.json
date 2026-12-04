@@ -4,13 +4,14 @@
     "description": "PHP Implementation of GRPC",
     "require": {
         "php": ">= 8.4",
-        "amphp/http-server": "^3.3",
-        "google/protobuf": "^3.25",
+        "amphp/http-server": "^3.4.4",
+        "google/protobuf": "^4.33.6 || ^5.0",
         "amphp/http-client": "^5.2"
     },
     "require-dev": {
-        "phpunit/phpunit": "^12.0",
-        "friendsofphp/php-cs-fixer": "^3.87"
+        "phpunit/phpunit": "^12.5.8",
+        "friendsofphp/php-cs-fixer": "^3.87",
+        "symfony/process": "^7.3 || ^8.0"
     },
     "scripts": {
         "tests": "phpunit tests/",

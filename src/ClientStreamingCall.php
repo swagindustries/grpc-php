@@ -6,12 +6,12 @@ namespace Grpc;
 
 use Amp\ByteStream\ReadableIterableStream;
 use Amp\Http\Client\HttpClient;
-use Amp\Http\Client\Request;
 use Amp\Http\Client\Response;
 use Amp\Http\Client\StreamedContent;
 use Amp\Pipeline\Queue;
 use Google\Protobuf\Internal\Message;
 use Grpc\Protocol\GrpcStreamReader;
+use Grpc\Protocol\RequestFactory;
 
 class ClientStreamingCall extends AbstractCall
 {
@@ -22,21 +22,18 @@ class ClientStreamingCall extends AbstractCall
         private string $path,
         /** @var array{0: class-string, 1: 'decode'} */
         private array $reply,
+        array $metadata = [],
+        array $options = [],
     ) {
         parent::__construct($httpClient);
 
         $this->writeStream = new Queue();
-        $this->request = new Request(
+        $this->request = RequestFactory::create(
             $this->path,
-            'POST',
-            StreamedContent::fromStream(new ReadableIterableStream($this->writeStream->iterate()))
+            StreamedContent::fromStream(new ReadableIterableStream($this->writeStream->iterate())),
+            $metadata,
+            $options,
         );
-        $this->request->setProtocolVersions(['2']);
-        if (isset($options['headers'])) {
-            $this->request->setHeaders($options['headers']);
-        }
-        $this->request->addHeader('Content-Type', 'application/grpc+proto');
-        $this->request->addHeader('TE', 'trailers');
     }
 
     public function write(Message $data)
@@ -50,7 +47,9 @@ class ClientStreamingCall extends AbstractCall
 
     public function writesDone()
     {
-        $this->writeStream->complete();
+        if (!$this->writeStream->isComplete()) {
+            $this->writeStream->complete();
+        }
     }
 
     public function wait(): Message
