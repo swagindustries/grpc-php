@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SwagIndustries\Grpc\Tests\Integration;
 
 use Amp\TimeoutCancellation;
-use Grpc\Security\ChannelCredentials;
+use Grpc\ChannelCredentials;
 use Helloworld\GreeterClient;
 use Helloworld\HelloRequest;
 use PHPUnit\Framework\TestCase;
@@ -48,8 +48,16 @@ abstract class IntegrationTestCase extends TestCase
     protected function tlsClient(array $opts = []): GreeterClient
     {
         return new GreeterClient($this->server->tlsAddress, $opts + [
-            'credentials' => ChannelCredentials::createTls($this->server->certificatePath),
+            'credentials' => ChannelCredentials::createTlsWithFiles($this->server->certificateFile('server.pem')),
         ]);
+    }
+
+    /**
+     * Client of the server port that requires a client certificate.
+     */
+    protected function mutualTlsClient(ChannelCredentials $credentials): GreeterClient
+    {
+        return new GreeterClient($this->server->mutualTlsAddress, ['credentials' => $credentials]);
     }
 
     protected static function request(string $name): HelloRequest

@@ -10,6 +10,8 @@ _This project is currently experimental, it supports only GRPC client and has no
 - PHP 8.4
 - [protobuf compiler](https://protobuf.dev/installation/#package-manager) (ubuntu: `sudo apt install protobuf-compiler`)
 - [protobuf grpc]() (ubuntu: `sudo apt install protobuf-compiler-grpc`)
+- The `grpc` PHP extension must **not** be enabled: it defines the same classes (`Grpc\ChannelCredentials`…),
+  so Composer refuses to install this library alongside it.
 
 ## Installation
 

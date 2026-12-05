@@ -29,8 +29,18 @@ final class GrpcTestServer
         private string $logPath,
         public readonly string $insecureAddress,
         public readonly string $tlsAddress,
-        public readonly string $certificatePath,
+        public readonly string $mutualTlsAddress,
+        private string $certificateDir,
     ) {
+    }
+
+    /**
+     * Path of a certificate or key written by the server: server.pem, client.pem, client.key,
+     * untrusted-client.pem or untrusted-client.key (see tests/grpc-server/main.go).
+     */
+    public function certificateFile(string $name): string
+    {
+        return $this->certificateDir.'/'.$name;
     }
 
     public static function isGoAvailable(): bool
@@ -46,16 +56,16 @@ final class GrpcTestServer
     private static function start(): self
     {
         $varDir = \dirname(__DIR__, 2).'/var';
-        if (!is_dir($varDir) && !mkdir($varDir, 0o777, true) && !is_dir($varDir)) {
-            throw new \RuntimeException("Cannot create the directory {$varDir}");
+        $certificateDir = $varDir.'/grpc-test-server-certs';
+        if (!is_dir($certificateDir) && !mkdir($certificateDir, 0o777, true) && !is_dir($certificateDir)) {
+            throw new \RuntimeException("Cannot create the directory {$certificateDir}");
         }
 
         $binary = $varDir.'/grpc-test-server';
-        $certificate = $varDir.'/grpc-test-server.pem';
 
         self::build($binary);
 
-        $process = new Process([$binary, '-cert-out', $certificate]);
+        $process = new Process([$binary, '-cert-dir', $certificateDir]);
         // Without input, Process closes the server's stdin at once, which stops it:
         // an open InputStream keeps it running until the process is stopped.
         $process->setInput(new InputStream());
@@ -78,13 +88,13 @@ final class GrpcTestServer
         $process->setTimeout(null);
 
         $addresses = json_decode(strstr($stdout, "\n", true) ?: 'null', true);
-        if (!\is_array($addresses) || !isset($addresses['insecure'], $addresses['tls'])) {
+        if (!\is_array($addresses) || !isset($addresses['insecure'], $addresses['tls'], $addresses['mtls'])) {
             $process->stop(0);
 
             throw new \RuntimeException(\sprintf("The gRPC test server did not print its addresses within %d seconds.\nOutput: %s\nError output: %s", self::START_TIMEOUT, $process->getOutput(), $process->getErrorOutput()));
         }
 
-        $server = new self($process, $varDir.'/grpc-test-server.log', $addresses['insecure'], $addresses['tls'], $certificate);
+        $server = new self($process, $varDir.'/grpc-test-server.log', $addresses['insecure'], $addresses['tls'], $addresses['mtls'], $certificateDir);
         register_shutdown_function($server->stop(...));
 
         return $server;

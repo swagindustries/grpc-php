@@ -17,7 +17,6 @@ use Amp\Socket\ConnectContext;
 use Google\Protobuf\Internal\Message;
 use Grpc\Exception\WrongConfigurationException;
 use Grpc\Protocol\RequestFactory;
-use Grpc\Security\ChannelCredentials;
 
 use function Amp\async;
 

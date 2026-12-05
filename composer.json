@@ -13,6 +13,9 @@
         "friendsofphp/php-cs-fixer": "^3.87",
         "symfony/process": "^7.3 || ^8.0"
     },
+    "conflict": {
+        "ext-grpc": "*"
+    },
     "scripts": {
         "tests": "phpunit tests/",
         "cs": "php-cs-fixer"
