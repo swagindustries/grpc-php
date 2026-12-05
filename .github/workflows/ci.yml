@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests (PHP ${{ matrix.php }}, ${{ matrix.dependencies }} dependencies)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+        dependencies: [locked]
+        include:
+          # The lowest versions composer.json allows: catches a constraint floor that is too low.
+          - php: '8.4'
+            dependencies: lowest
+          # The latest versions composer.json allows: catches a dependency release that breaks the library.
+          - php: '8.5'
+            dependencies: highest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      # The integration tests build and run the Go gRPC server of tests/grpc-server.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tests/grpc-server/go.mod
+          cache-dependency-path: tests/grpc-server/go.sum
+
+      - uses: ramsey/composer-install@v4
+        with:
+          dependency-versions: ${{ matrix.dependencies }}
+
+      # Without Go the integration tests are skipped: here, a skipped test is a failure.
+      - name: Run the tests
+        run: vendor/bin/phpunit --fail-on-skipped
+
+  checks:
+    name: Code style, Go checks and security audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tests/grpc-server/go.mod
+          cache-dependency-path: tests/grpc-server/go.sum
+
+      - uses: ramsey/composer-install@v4
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Audit the dependencies for known vulnerabilities
+        run: composer audit
+
+      - name: Check the PHP code style
+        run: vendor/bin/php-cs-fixer check --diff
+
+      - name: Check the Go formatting
+        working-directory: tests/grpc-server
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            gofmt -d .
+            exit 1
+          fi
+
+      - name: Vet the Go code
+        working-directory: tests/grpc-server
+        run: go vet ./...

@@ -51,6 +51,13 @@ protoc --proto_path=../resources/protos \
   ../resources/protos/helloworld.proto
 ```
 
+## CI
+
+`.github/workflows/ci.yml` (GitHub Actions, on pushes to `main` and on pull requests) has two jobs:
+
+- **tests** runs `vendor/bin/phpunit --fail-on-skipped` (Go is installed, so a skipped integration test is a failure). It runs on PHP 8.4 and 8.5 with the locked dependencies, on 8.4 with the `lowest` versions `composer.json` allows, and on 8.5 with the `highest`. When the lowest job fails, raise the floor of the culprit constraint: `amphp/http-client` 5.2 broke bidi streaming, hence `^5.3`.
+- **checks** runs `composer validate --strict`, `composer audit` (fails on any known vulnerability), `php-cs-fixer check`, `gofmt` and `go vet`.
+
 ## Architecture
 
 **The generated-code contract.** Generated `*Client` classes (see `tests/protobuf/Helloworld/GreeterClient.php`) extend `Grpc\BaseStub` and call its protected methods: `_simpleRequest`, `_serverStreamRequest`, `_clientStreamRequest`, `_bidiRequest`. `grpc_php_plugin` fixes their names and argument order (`$path`, `$argument`, `[$replyClass, 'decode']`, `$metadata`, `$options`). Changing those signatures breaks every generated client. The reply class is taken from index 0 of the `[class, 'decode']` array and instantiated with `new`; `decode` is never called.
