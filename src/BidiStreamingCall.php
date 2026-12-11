@@ -59,7 +59,9 @@ class BidiStreamingCall extends AbstractCall
 
     public function write(\Google\Protobuf\Internal\Message $data)
     {
-        $this->writeStream->pushAsync($this->pack($data));
+        // A write fails only once the call is over (ended, past its deadline, or failed): read() or wait() reports it.
+        // Ignored, the failed future would otherwise raise an UnhandledFutureError in unrelated code.
+        $this->writeStream->pushAsync($this->pack($data))->ignore();
 
         if (null === $this->response) {
             $this->startRequest();
