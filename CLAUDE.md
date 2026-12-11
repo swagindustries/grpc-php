@@ -55,7 +55,7 @@ protoc --proto_path=../resources/protos \
 
 `.github/workflows/ci.yml` (GitHub Actions, on pushes to `main` and on pull requests) has two jobs:
 
-- **tests** runs `vendor/bin/phpunit --fail-on-skipped` (Go is installed, so a skipped integration test is a failure). It runs on PHP 8.4 and 8.5 with the locked dependencies, on 8.4 with the `lowest` versions `composer.json` allows, and on 8.5 with the `highest`. When the lowest job fails, raise the floor of the culprit constraint: `amphp/http-client` 5.2 broke bidi streaming, hence `^5.3`.
+- **tests** runs `vendor/bin/phpunit --fail-on-skipped` (Go is installed, so a skipped integration test is a failure). It runs on PHP 8.4 and 8.5 with the locked dependencies, on 8.4 with the `lowest` versions `composer.json` allows, and on 8.5 with the `highest`. When the lowest job fails, raise the floor of the culprit constraint: `amphp/http-client` 5.2 broke bidi streaming, and before 5.3.7 a stream the server resets (as grpc-go does when the deadline passes) raised an `UnhandledFutureError` in a later test, hence `^5.3.7`.
 - **checks** runs `composer validate --strict`, `composer audit` (fails on any known vulnerability), `php-cs-fixer check`, `gofmt` and `go vet`.
 
 ## Architecture
