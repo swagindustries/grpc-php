@@ -20,17 +20,22 @@
 //
 //	"error:<code>"   fail with the gRPC status <code> (an integer) and the message "requested error: 100% é",
 //	                 which grpc-message carries percent-encoded
-//	"sleep:<dur>"    wait <dur> (a Go duration such as 300ms) before answering "Hello sleep:<dur>"
+//	"sleep:<dur>"    wait <dur> (a Go duration such as 300ms) before answering "Hello sleep:<dur>",
+//	                 or fail with DEADLINE_EXCEEDED or CANCELLED if the call ends first
+//	"stall:<dur>"    like "sleep:<dur>", but ignores the deadline and the cancellation of the call
+//	"deadline"       answer "Hello deadline in <n>ms", the time left before the deadline of the call
+//	                 (sent by the client in grpc-timeout), or "Hello no deadline"
 //	"header:<name>"  answer "<name>=<values>", the values of that request header joined with ","
 //	"whoami"         answer "Hello <CN>", the common name of the client certificate, or "Hello anonymous"
 //	anything else    answer "Hello <name>"
 //
 // ManyReply answers "Hello <name> #1" to "Hello <name> #3". For "forever", it sends
-// one reply every 20ms until the client cancels the call. For "error:<code>" and
-// "header:<name>", it sends the single answer of SayHello (or fails the same way).
+// one reply every 20ms until the call ends. For "large:<count>", it sends <count>
+// replies of 1 MiB each. For "error:<code>", "header:<name>" and "deadline", it
+// sends the single answer of SayHello (or fails the same way).
 // ManyGreats answers "Hello " followed by every received name joined with ", ".
-// A received "header:<name>" stands for "<name>=<values>"; a received
-// "error:<code>" fails the call.
+// A received "header:<name>" or "deadline" stands for the answer of SayHello;
+// a received "error:<code>" fails the call.
 package main
 
 import (
@@ -92,6 +97,20 @@ func greet(ctx context.Context, name string) (*pb.HelloReply, error) {
 			return nil, status.FromContextError(ctx.Err()).Err()
 		}
 
+	case strings.HasPrefix(name, "stall:"):
+		duration, err := time.ParseDuration(strings.TrimPrefix(name, "stall:"))
+		if err != nil {
+			return nil, status.Errorf(codes.InvalidArgument, "invalid duration in %q", name)
+		}
+		time.Sleep(duration)
+
+	case name == "deadline":
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			return &pb.HelloReply{Message: "Hello no deadline"}, nil
+		}
+		return &pb.HelloReply{Message: fmt.Sprintf("Hello deadline in %dms", time.Until(deadline).Milliseconds())}, nil
+
 	case name == "whoami":
 		if p, ok := peer.FromContext(ctx); ok {
 			if info, ok := p.AuthInfo.(credentials.TLSInfo); ok && len(info.State.PeerCertificates) > 0 {
@@ -133,9 +152,9 @@ func (greeter) SayHelloBidiStream(stream grpc.BidiStreamingServer[pb.HelloReques
 	}
 }
 
-// isSingleAnswer tells whether the name asks for an error or a header echo.
+// isSingleAnswer tells whether the name asks for an error, a header echo or the deadline.
 func isSingleAnswer(name string) bool {
-	return strings.HasPrefix(name, "error:") || strings.HasPrefix(name, "header:")
+	return strings.HasPrefix(name, "error:") || strings.HasPrefix(name, "header:") || name == "deadline"
 }
 
 func (greeter) ManyReply(request *pb.HelloRequest, stream grpc.ServerStreamingServer[pb.HelloReply]) error {
@@ -160,6 +179,20 @@ func (greeter) ManyReply(request *pb.HelloRequest, stream grpc.ServerStreamingSe
 				}
 			}
 		}
+	}
+
+	if count, ok := strings.CutPrefix(request.GetName(), "large:"); ok {
+		n, err := strconv.Atoi(count)
+		if err != nil {
+			return status.Errorf(codes.InvalidArgument, "invalid count in %q", request.GetName())
+		}
+		reply := &pb.HelloReply{Message: strings.Repeat("x", 1<<20)}
+		for i := 0; i < n; i++ {
+			if err := stream.Send(reply); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 
 	for i := 1; i <= 3; i++ {

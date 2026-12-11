@@ -37,6 +37,23 @@ protoc --proto_path=tests/resources/protos \
 Enjoy using the client you just generated.
 ([usage is somehow documented on official documentation](https://grpc.io/docs/languages/php/quickstart/))
 
+## Deadlines
+
+As in gRPC, a call has no time limit: a stream can stay open as long as you need it. To give a call a
+deadline, pass the `timeout` call option of Google's API, in microseconds:
+
+```php
+[$reply, $status] = $client->SayHello($request, [], ['timeout' => 2_000_000])->wait(); // 2 seconds
+
+if (\Grpc\STATUS_DEADLINE_EXCEEDED === $status->code) {
+    // The server did not answer in time
+}
+```
+
+The deadline runs from the creation of the call. The server receives it too (in the `grpc-timeout` header),
+so it can stop working on a call nobody waits for anymore. When the deadline passes, the `read()` generator of
+a server or bidirectional stream ends.
+
 ## Running the tests
 
 ```bash

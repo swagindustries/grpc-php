@@ -25,7 +25,7 @@ class ClientStreamingCall extends AbstractCall
         array $metadata = [],
         array $options = [],
     ) {
-        parent::__construct($httpClient);
+        parent::__construct($httpClient, $options);
 
         $this->writeStream = new Queue();
         $this->request = RequestFactory::create(
@@ -33,6 +33,7 @@ class ClientStreamingCall extends AbstractCall
             StreamedContent::fromStream(new ReadableIterableStream($this->writeStream->iterate())),
             $metadata,
             $options,
+            $this->deadline,
         );
     }
 

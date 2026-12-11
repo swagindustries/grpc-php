@@ -42,6 +42,23 @@ class ServerStreamingCallTest extends IntegrationTestCase
         $this->assertSame(["Hello {$name} #1", "Hello {$name} #2", "Hello {$name} #3"], $messages);
     }
 
+    public function testAStreamCanReceiveMoreThanTenMebibytes(): void
+    {
+        // amphp limits a response body to 10 MiB by default, which would cut a long stream.
+        $call = $this->insecureClient()->ManyReply(self::request('large:12'));
+
+        $sizes = $this->withTimeout(function () use ($call) {
+            $sizes = [];
+            foreach ($call->read() as $reply) {
+                $sizes[] = \strlen($reply->getMessage());
+            }
+
+            return $sizes;
+        });
+
+        $this->assertSame(array_fill(0, 12, 1 << 20), $sizes);
+    }
+
     public function testMetadataIsSentAsRequestHeaders(): void
     {
         $call = $this->insecureClient()->ManyReply(self::request('header:x-custom'), ['x-custom' => ['swag']]);

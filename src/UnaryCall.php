@@ -6,42 +6,65 @@ namespace Grpc;
 
 use Amp\Future;
 use Amp\Http\Client\Response;
+use Google\Protobuf\Internal\Message;
+use Grpc\Protocol\Deadline;
 
 use function Amp\async;
 
 class UnaryCall
 {
-    public function __construct(private Future $future, private string $className)
+    /**
+     * @param Future<Response> $future   the HTTP response, cancelled by the deadline
+     * @param Deadline|null    $deadline the deadline of the call, null without one
+     */
+    public function __construct(private Future $future, private string $className, private ?Deadline $deadline = null)
     {
     }
 
     /**
      * Google GRPC PHP Library API.
      *
-     * @return array{0: \Google\Protobuf\Internal\Message|null, 1: Status} the reply (null when the server sent none, as on errors) and the gRPC status
+     * @return array{0: Message|null, 1: Status} the reply (null when the server sent none, as on errors) and the gRPC status
      */
     public function wait()
     {
-        /** @var Response $result */
-        $result = $this->future->await();
+        $received = $this->receive();
+        if (null === $received) {
+            return [null, Status::deadlineExceeded()];
+        }
+        [$response, $message] = $received;
 
-        $message = $this->computeResponse($result);
-
-        return [$message, Status::fromResponse($result)];
+        return [$message, Status::fromResponse($response)];
     }
 
+    /**
+     * @return Future<Message|null> the reply, null when the server sent none (as on errors) or when the deadline passed
+     */
     public function getFuture(): Future
     {
-        return async(function () {
-            $result = $this->future->await();
-
-            $message = $this->computeResponse($result);
-
-            return $message;
-        });
+        return async(fn () => $this->receive()[1] ?? null);
     }
 
-    private function computeResponse(Response $result)
+    /**
+     * @return array{Response, Message|null}|null the response and its reply, null when the deadline passed first
+     */
+    private function receive(): ?array
+    {
+        try {
+            /** @var Response $response */
+            $response = $this->future->await();
+
+            return [$response, $this->computeResponse($response)];
+        } catch (\Throwable $exception) {
+            if (!$this->deadline?->explains($exception)) {
+                throw $exception;
+            }
+
+            return null;
+        }
+    }
+
+    private function computeResponse(Response $result): ?Message
     {
         $body = $result->getBody()->buffer();
         if (strlen($body) < 5) {

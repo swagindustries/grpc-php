@@ -14,9 +14,10 @@ final class GrpcStreamReader
     private const GRPC_FRAME_HEADER_LENGTH = 5;
 
     /**
-     * @param class-string $reply
+     * @param class-string  $reply
+     * @param Deadline|null $deadline the deadline of the call: when it passes, reading ends without error
      */
-    public function __construct(private string $reply, private Response $response)
+    public function __construct(private string $reply, private Response $response, private ?Deadline $deadline = null)
     {
     }
 
@@ -30,8 +31,12 @@ final class GrpcStreamReader
                 yield from $this->unpack($data);
             }
         } catch (CancelledException $exception) {
-            // Normal behavior
+            // Normal behavior: the call was ended, or its deadline passed
             // see https://github.com/amphp/http-client/issues/364
+        } catch (\Throwable $exception) {
+            if (!$this->deadline?->explains($exception)) {
+                throw $exception;
+            }
         }
     }
 
