@@ -22,7 +22,6 @@
 //	                 which grpc-message carries percent-encoded
 //	"sleep:<dur>"    wait <dur> (a Go duration such as 300ms) before answering "Hello sleep:<dur>",
 //	                 or fail with DEADLINE_EXCEEDED or CANCELLED if the call ends first
-//	"stall:<dur>"    like "sleep:<dur>", but ignores the deadline and the cancellation of the call
 //	"deadline"       answer "Hello deadline in <n>ms", the time left before the deadline of the call
 //	                 (sent by the client in grpc-timeout), or "Hello no deadline"
 //	"header:<name>"  answer "<name>=<values>", the values of that request header joined with ","
@@ -96,13 +95,6 @@ func greet(ctx context.Context, name string) (*pb.HelloReply, error) {
 		case <-ctx.Done():
 			return nil, status.FromContextError(ctx.Err()).Err()
 		}
-
-	case strings.HasPrefix(name, "stall:"):
-		duration, err := time.ParseDuration(strings.TrimPrefix(name, "stall:"))
-		if err != nil {
-			return nil, status.Errorf(codes.InvalidArgument, "invalid duration in %q", name)
-		}
-		time.Sleep(duration)
 
 	case name == "deadline":
 		deadline, ok := ctx.Deadline()

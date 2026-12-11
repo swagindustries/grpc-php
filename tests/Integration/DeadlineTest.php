@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace SwagIndustries\Grpc\Tests\Integration;
 
+use Amp\CancelledException;
+
 /**
  * Calls have no time limit, unless the "timeout" option (in microseconds, as in Google's API)
- * gives them a deadline.
+ * gives them a deadline. When it passes, the server resets the stream, and the client cancels
+ * the call: either can come first. tests/CallDeadlineTest.php checks the client alone.
  */
 class DeadlineTest extends IntegrationTestCase
 {
@@ -53,19 +56,6 @@ class DeadlineTest extends IntegrationTestCase
         $this->assertSame(\Grpc\STATUS_DEADLINE_EXCEEDED, $status->code);
     }
 
-    public function testTheClientEnforcesTheDeadlineWhenTheServerIgnoresIt(): void
-    {
-        // The server answers after 2s, whatever the deadline
-        $call = $this->insecureClient()->SayHello(self::request('stall:2s'), [], ['timeout' => 100_000]);
-
-        [$reply, $status] = $this->withTimeout(fn () => $call->wait(), 1);
-
-        $this->assertNull($reply);
-        $this->assertSame(\Grpc\STATUS_DEADLINE_EXCEEDED, $status->code);
-        // The status of the client, not "context deadline exceeded" from the server
-        $this->assertSame('Deadline Exceeded', $status->details);
-    }
-
     public function testGetFutureResolvesToNullPastTheDeadline(): void
     {
         $call = $this->insecureClient()->SayHello(self::request('sleep:5s'), [], ['timeout' => 200_000]);
@@ -107,6 +97,27 @@ class DeadlineTest extends IntegrationTestCase
         }, 2);
 
         $this->assertSame(['Hello Maxime'], $messages);
+    }
+
+    public function testTheWaitOfAClientStreamPastItsDeadlineThrows(): void
+    {
+        $call = $this->insecureClient()->ManyGreats([], ['timeout' => 200_000]);
+        // No writesDone(): only the deadline ends the call
+        $call->write(self::request('Maxime'));
+
+        // Caught inside: withTimeout() also throws a CancelledException when it gives up
+        $exception = $this->withTimeout(function () use ($call) {
+            try {
+                $call->wait();
+            } catch (CancelledException $exception) {
+                return $exception;
+            }
+
+            return null;
+        }, 2);
+
+        // Whether the client cancelled the call first or the server reset the stream first
+        $this->assertInstanceOf(CancelledException::class, $exception);
     }
 
     public function testAStreamEndsAtItsDeadlineEvenBeforeTheServerAnswers(): void

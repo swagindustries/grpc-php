@@ -88,12 +88,13 @@ Keep the encoders and decoders consistent when changing framing.
 - The deadline is enforced with a `TimeoutCancellation` passed to `HttpClient::request()`, not with amphp's transfer timeout, so it covers the connection too. amphp throws its own `TimeoutException` for connection and TLS handshake timeouts, so that exception could not tell a deadline apart.
 - `RequestFactory` sends it to the server as `grpc-timeout` (`Deadline::toHeader()`: rounded up, at most 8 digits). The header carries the full timeout, even for a stream started later than its creation.
 - grpc-go resets the stream (`RST_STREAM`) when the deadline passes, and the event loop can process that reset before the timer of the cancellation. So `Deadline::explains()` treats any cancellation or network failure that happens after the deadline (`isExceeded()` compares `hrtime()`) as caused by it.
+- Because of that reset, the integration tests cannot tell whether the client enforces the deadline. `tests/CallDeadlineTest.php` does, with no server: an interceptor makes every request wait until its cancellation.
 
 **Exceptions.** Library exceptions implement `Grpc\Exception\ExceptionInterface`.
 
 ## Incomplete areas (experimental, per README)
 
-- Streaming calls expose no gRPC status. An error sent by the server silently ends the `read()` generator of server and bidi streaming. In client streaming, `wait()` throws a `TypeError` because no message arrived, and past its deadline it throws the amphp exception (`CancelledException`, or a network exception when the server reset the stream first). The streaming API (a `read()` generator, a bare message from `wait()`) differs from Google's (`responses()`, a `read()` returning one message at a time, `getStatus()`).
+- Streaming calls expose no gRPC status. An error sent by the server silently ends the `read()` generator of server and bidi streaming. In client streaming, `wait()` throws a `TypeError` because no message arrived. Past its deadline, it throws an `Amp\CancelledException` (converted from the network exception when the server reset the stream first). The streaming API (a `read()` generator, a bare message from `wait()`) differs from Google's (`responses()`, a `read()` returning one message at a time, `getStatus()`).
 - `UnaryCall::getFuture()` ignores the gRPC status and resolves to `null` on errors.
 - No HTTP/2 keepalive pings (amphp sends none). Since calls have no time limit, a call without a deadline on a connection that died without being closed (network cut) waits forever.
 - `src/Client.php` is an unfinished stub. It imports the nonexistent `SwagIndustries\Grpc\Authentication\ChannelCredentials` and has an empty method body.
@@ -115,7 +116,7 @@ Keep the encoders and decoders consistent when changing framing.
 - Wrap every call in `$this->withTimeout(fn () => …)`. A call without a deadline has no time limit, so a broken call would otherwise hang the run instead of failing.
 - The server's behaviour is driven by the request name:
   - on all four methods: `error:<code>`, `header:<name>` (echoes a request header) and `deadline` (answers with the time left before the deadline);
-  - on `SayHello` and the bidi stream: `sleep:<duration>` (honours the deadline), `stall:<duration>` (ignores it, to test the client-side deadline) and `whoami` (answers with the client certificate's common name);
+  - on `SayHello` and the bidi stream: `sleep:<duration>` and `whoami` (answers with the client certificate's common name);
   - on `ManyReply`: `forever` and `large:<count>` (replies of 1 MiB each).
 
   They are documented at the top of `tests/grpc-server/main.go`. Add new scenarios there rather than changing the proto.

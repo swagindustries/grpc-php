@@ -52,7 +52,7 @@ if (\Grpc\STATUS_DEADLINE_EXCEEDED === $status->code) {
 
 The deadline runs from the creation of the call. The server receives it too (in the `grpc-timeout` header),
 so it can stop working on a call nobody waits for anymore. When the deadline passes, the `read()` generator of
-a server or bidirectional stream ends.
+a server or bidirectional stream ends, and the `wait()` of a client stream throws an `Amp\CancelledException`.
 
 ## Running the tests
 
