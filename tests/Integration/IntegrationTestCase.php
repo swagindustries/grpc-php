@@ -18,7 +18,7 @@ use function Amp\async;
  */
 abstract class IntegrationTestCase extends TestCase
 {
-    /** Seconds a test waits for the server before failing, instead of the client's 500s timeouts. */
+    /** Seconds a test waits for the server before failing: a call without deadline has no time limit. */
     protected const TIMEOUT = 5;
 
     protected GrpcTestServer $server;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Grpc;
 
 use Amp\ByteStream\ReadableIterableStream;
+use Amp\CancelledException;
 use Amp\Http\Client\HttpClient;
 use Amp\Http\Client\Response;
 use Amp\Http\Client\StreamedContent;
@@ -25,7 +26,7 @@ class ClientStreamingCall extends AbstractCall
         array $metadata = [],
         array $options = [],
     ) {
-        parent::__construct($httpClient);
+        parent::__construct($httpClient, $options);
 
         $this->writeStream = new Queue();
         $this->request = RequestFactory::create(
@@ -33,12 +34,15 @@ class ClientStreamingCall extends AbstractCall
             StreamedContent::fromStream(new ReadableIterableStream($this->writeStream->iterate())),
             $metadata,
             $options,
+            $this->deadline,
         );
     }
 
     public function write(Message $data)
     {
-        $this->writeStream->pushAsync($this->pack($data));
+        // A write fails only once the call is over (ended, past its deadline, or failed): read() or wait() reports it.
+        // Ignored, the failed future would otherwise raise an UnhandledFutureError in unrelated code.
+        $this->writeStream->pushAsync($this->pack($data))->ignore();
 
         if (null === $this->response) {
             $this->startRequest();
@@ -52,14 +56,27 @@ class ClientStreamingCall extends AbstractCall
         }
     }
 
+    /**
+     * @throws CancelledException when end() or the deadline cancelled the call
+     */
     public function wait(): Message
     {
         if (null === $this->response) {
             $this->startRequest();
         }
-        /** @var Response $response */
-        $response = $this->response->await();
-        $content = $response->getBody()->buffer();
+
+        try {
+            /** @var Response $response */
+            $response = $this->response->await();
+            $content = $response->getBody()->buffer();
+        } catch (\Throwable $exception) {
+            // Past the deadline, the server may reset the stream before the client cancels the call
+            if (!$exception instanceof CancelledException && $this->deadline?->explains($exception)) {
+                throw new CancelledException($exception);
+            }
+
+            throw $exception;
+        }
 
         $reader = new GrpcStreamReader($this->reply[0], $response);
 

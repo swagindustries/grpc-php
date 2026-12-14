@@ -6,9 +6,10 @@ namespace Grpc;
 
 use Amp\Http\Client\Response;
 
-// If grpc extension is not loaded, define the constant STATUS_OK and STATUS_UNIMPLEMENTED
+// If grpc extension is not loaded, define the status constants this library uses
 if (!defined('Grpc\STATUS_OK')) {
     define('Grpc\STATUS_OK', 0);
+    define('Grpc\STATUS_DEADLINE_EXCEEDED', 4);
     define('Grpc\STATUS_UNIMPLEMENTED', 12);
 }
 
@@ -31,6 +32,14 @@ class Status
     public static function unimplemented(): Status
     {
         return Status::status(\Grpc\STATUS_UNIMPLEMENTED, 'UNIMPLEMENTED');
+    }
+
+    /**
+     * Status of a call cancelled by the client because its deadline passed.
+     */
+    public static function deadlineExceeded(): Status
+    {
+        return Status::status(\Grpc\STATUS_DEADLINE_EXCEEDED, 'Deadline Exceeded');
     }
 
     /**

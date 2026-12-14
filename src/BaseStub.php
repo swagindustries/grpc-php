@@ -9,13 +9,14 @@ use Amp\Http\Client\Connection\DefaultConnectionFactory;
 use Amp\Http\Client\Connection\UnlimitedConnectionPool;
 use Amp\Http\Client\DelegateHttpClient;
 use Amp\Http\Client\HttpClientBuilder;
-use Amp\Http\Client\Interceptor\ModifyRequest;
 use Amp\Http\Client\Request;
 use Amp\Http\Client\StreamedContent;
+use Amp\NullCancellation;
 use Amp\Pipeline\Queue;
 use Amp\Socket\ConnectContext;
 use Google\Protobuf\Internal\Message;
 use Grpc\Exception\WrongConfigurationException;
+use Grpc\Protocol\Deadline;
 use Grpc\Protocol\RequestFactory;
 
 use function Amp\async;
@@ -46,15 +47,7 @@ class BaseStub
 
             $this->httpClient = $opts['httpClient'];
         } else {
-            $builder = (new HttpClientBuilder())
-                ->interceptNetwork(
-                    new ModifyRequest(static function (Request $request) {
-                        $request->setInactivityTimeout(500);
-                        $request->setTransferTimeout(500);
-
-                        return $request;
-                    })
-                );
+            $builder = new HttpClientBuilder();
 
             if ($this->credentials->isSecured) {
                 $connectionContext = (new ConnectContext())->withTlsContext($this->credentials->buildClientTlsContext());
@@ -76,11 +69,16 @@ class BaseStub
     ): UnaryCall {
         $payload = $argument->serializeToString();
         $payload = pack('CN', 0, strlen($payload)).$payload;
-        $request = RequestFactory::create($this->url($path), $payload, $metadata, $options);
+        $deadline = Deadline::fromOptions($options);
+        $request = RequestFactory::create($this->url($path), $payload, $metadata, $options, $deadline);
 
         [$className, $deserializeFunc] = $deserialize;
 
-        return new UnaryCall(async(fn () => $this->httpClient->request($request)), $className);
+        return new UnaryCall(
+            async(fn () => $this->httpClient->request($request, $deadline?->getCancellation() ?? new NullCancellation())),
+            $className,
+            $deadline,
+        );
     }
 
     protected function _bidiRequest(
